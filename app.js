@@ -1,5 +1,5 @@
 /* ==========================================================
-   ตรรกะหลัก แอปพลิเคชัน & AI ถอดแบบ BOQ (GEMINI 3.5 FLASH LITE)
+   ตรรกะหลัก แอปพลิเคชัน & AI ถอดแบบ BOQ (GEMINI HELIUM)
    ปรับปรุง: THAI_CONSTRUCTION_DICT, หมวดโครงสร้างเหล็ก & SCG Truss,
    Auto Slope Detection, MATERIAL_MAPPING_TABLE,
    Cross-Sell Engine, Section/Elevation Cross-Check,
@@ -610,7 +610,7 @@ async function submitCustomItemRow() {
   }
   submitBtn.disabled = true;
   if (isAllPages) {
-    statusElem.innerText = 'Gemini 3.5 Flash Lite กำลังสแกนหา "' + category + '" และจับคู่สัญลักษณ์ Schedule เป็นภาษาไทยจากแบบแปลนครบทุกหน้า...';
+    statusElem.innerText = 'Gemini Helium กำลังสแกนหา "' + category + '" และจับคู่สัญลักษณ์ Schedule เป็นภาษาไทยจากแบบแปลนครบทุกหน้า...';
   } else {
     statusElem.innerText = "กำลังวิเคราะห์คำสั่งเฉพาะเจาะจงสำหรับหน้า " + pageNum + " เป็นภาษาไทย...";
   }
@@ -631,7 +631,7 @@ async function submitCustomItemRow() {
       promptText = "\n### บทบาทและข้อกำหนดภาษา (บังคับภาษาไทย 100%):\nท่านคือวิศวกรผู้เชี่ยวชาญการถอดแบบ BOQ ของ SCG และ CPAC\nข้อมูลข้อความทุกช่องต้องเป็น \"ภาษาไทยล้วน 100%\"\n### ขอบเขตและงาน:\nเพิ่มรายการเฉพาะเจาะจงลงในตาราง BOQ สำหรับแปลนหน้า " + pageNum + " ตามคำสั่งนี้:\n\"\"\"\nหมวดงาน: " + category + "\nคำสั่งเฉพาะเจาะจง: " + instructionText + "\nอ้างอิงหน้าแปลน: หน้า " + pageNum + "\n\"\"\"\n### กฎการตอบกลับ:\n1. สกัด item_name, net_quantity (พร้อมหน่วยภาษาไทย), และสินค้า SCG/CPAC ที่เหมาะสมที่สุด\n2. ใส่รหัสสัญลักษณ์ในแบบ (ถ้ามี) ลงใน \"code_ref\"\n3. ใน \"order_estimate\" แจกแจงรายการสินค้าและอุปกรณ์เสริมเป็นภาษาไทย แต่ละบรรทัดขึ้นต้นด้วย \"- \"\n4. ส่งออกเฉพาะ JSON Object\n";
     }
     parts.unshift({ text: promptText });
-    const endpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=" + apiKey;
+    const endpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-helium:generateContent?key=" + apiKey;
     const response = await fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -649,7 +649,8 @@ async function submitCustomItemRow() {
     });
     if (!response.ok) throw new Error("API Connection Error");
     const data = await response.json();
-    const rawContent = data.candidates[0].content.parts[0].text;
+    const responseParts = data.candidates[0].content.parts || [];
+    const rawContent = responseParts.filter(p => !p.thought && p.text).map(p => p.text).join("") || responseParts[0].text;
     const parsedResult = cleanAndParseJSON(rawContent);
     let itemsToAdd = [];
     if (Array.isArray(parsedResult)) {
@@ -747,14 +748,14 @@ async function processDocuments() {
       const specPart = await fileToGenerativePart(specFile);
       parts.push(specPart);
     }
-    statusDiv.innerText = "Gemini 3.5 Flash Lite กำลังสแกนทุกผังและจับคู่สัญลักษณ์ Schedule เป็นภาษาไทยในเอกสารทั้งหมด " + detectedTotalPages + " หน้า...";
+    statusDiv.innerText = "Gemini Helium กำลังสแกนทุกผังและจับคู่สัญลักษณ์ Schedule เป็นภาษาไทยในเอกสารทั้งหมด " + detectedTotalPages + " หน้า...";
     let customDirective = "";
     if (customInstruction) {
       customDirective = "\n### คำสั่งเน้นย้ำของผู้ใช้งาน:\n\"\"\"\n" + customInstruction + "\n\"\"\"\n";
     }
     const promptText = "\n### กฎเหล็กด้านภาษา (MANDATORY THAI LANGUAGE RULE):\nท่านคือหัวหน้าวิศวกรผู้เชี่ยวชาญการถอดแบบและประมาณราคา (Chief QS) ของ SCG และ CPAC\nข้อมูลและคำอธิบายทุกช่องในตาราง BOQ ต้องเขียนเป็น \"ภาษาไทยล้วน 100%\"\n### งานที่ต้องปฏิบัติ:\nวิเคราะห์แบบสถาปัตย์ แบบโครงสร้าง และแบบรูปตัด/รูปด้าน ทั้งหมด " + detectedTotalPages + " หน้า พร้อมตรวจสอบสอบทาน 3 มิติ เพื่อจัดทำรายการประมาณการวัสดุ BOQ สินค้า SCG และคอนกรีต CPAC อย่างละเอียดและแม่นยำ\n" + customDirective + "\n### พจนานุกรมคำศัพท์ในแบบก่อสร้างไทย:\n" + JSON.stringify(THAI_CONSTRUCTION_DICT, null, 2) + "\n\n### การตรวจสอบจากรูปตัดและรูปด้าน (Section & Elevation Cross-Check):\n1. ตรวจสอบรูปตัด (Section A-A, B-B) ทุกรูป: หาระดับ FFL (Finished Floor Level), ระดับหลังคา, ระดับฝ้าเพดาน\n2. คำนวณความสูงของผนัง: ความสูง = ระดับฝ้า - FFL หรือ ระดับหลังคา - FFL\n3. ตรวจสอบจำนวนชั้น: ถ้าพบ \"ระดับพื้นชั้น 2 +3.75\" หรือค่าระดับความสูงหลายค่า → แยก BOQ ตามชั้น\n4. ถ้าพบโครงเหล็ก H-beam หรือโครง Truss → อาคารนี้ใช้โครงสร้างเหล็ก → แนะนำ SCG Metal Sheet หรือระบบโครงหลังคาสำเร็จรูป SCG Truss\n5. ตรวจสอบ slope จากแปลนโครงสร้างหลังคา (S-05, ST.07) — ระบุเป็นองศา (º หรือ °)\n6. ทุกรูปตัดต้องนำมาคำนวณ Cross-Check 3D: พื้นที่ผนังภายนอก, ความสูงฝ้า, ปริมาณวัสดุกรุผนัง\n\n### สเปกวัสดุที่ผู้ใช้เลือก:\n1. หมวดคอนกรีตและโครงสร้าง CPAC: \"" + concreteChoice + "\"\n2. หมวดหลังคา: \"" + roofChoice + "\" (ความชัน: " + slopeDeg + " องศา)\n3. หมวดฉนวนปูเหนือฝ้า: \"" + ceilingInsChoice + "\"\n4. หมวดฉนวนใต้หลังคา: \"" + roofInsChoice + "\"\n5. ผนัง: \"" + wallChoice + "\", พื้น: \"" + floorChoice + "\", ฝ้า: \"" + ceilingChoice + "\", ไม้ตกแต่ง: \"" + woodChoice + "\"\n### รูปแบบผลลัพธ์ (ภาษาไทยล้วน 100%):\nส่งออกเฉพาะ JSON Array ที่ถูกต้องตามโครงสร้างนี้:\n[\n  {\n    \"category\": \"หมวดงานภาษาไทย เช่น งานผนัง, งานหลังคา, งานโครงสร้างเหล็ก, งานโครงสร้างและคอนกรีต CPAC\",\n    \"code_ref\": \"รหัสสัญลักษณ์ เช่น △1, △5, F1, HC, TR-1 หรือรหัสอ้างอิงในแบบ\",\n    \"item_name\": \"ชื่อรายการงานตามแบบแปลน/ตารางสัญลักษณ์ภาษาไทย (ระบุชั้น/ห้อง/โซน)\",\n    \"net_quantity\": \"ปริมาณพร้อมหน่วยภาษาไทย เช่น 120.50 ตร.ม. หรือ 45.00 ม.\",\n    \"scg_product\": \"ชื่อสินค้า SCG หรือ CPAC ที่แนะนำ\",\n    \"order_estimate\": \"- รายการสินค้าหลัก 1 พร้อมจำนวนและหน่วย\\n- อุปกรณ์ส่วนควบระบบ 2\",\n    \"confidence_score\": 98,\n    \"calculation_note\": \"สูตรคำนวณและสัดส่วนเผื่อเศษเป็นภาษาไทย\",\n    \"verification_method\": \"ที่มาการคำนวณและการ Cross-Check 3D เป็นภาษาไทย\",\n    \"source_location\": {\n      \"page_number\": 1,\n      \"box_2d\": [100, 100, 900, 900],\n      \"location_description\": \"คำอธิบายตำแหน่งบนแบบแปลนหน้านั้นภาษาไทย\"\n    }\n  }\n]\n";
     parts.unshift({ text: promptText });
-    const endpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=" + apiKey;
+    const endpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-helium:generateContent?key=" + apiKey;
     const response = await fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -772,7 +773,8 @@ async function processDocuments() {
     });
     if (!response.ok) throw new Error("API Connection Error");
     const data = await response.json();
-    const rawContent = data.candidates[0].content.parts[0].text;
+    const responseParts = data.candidates[0].content.parts || [];
+    const rawContent = responseParts.filter(p => !p.thought && p.text).map(p => p.text).join("") || responseParts[0].text;
     const boqItems = cleanAndParseJSON(rawContent);
 
     // ===== Auto-detect slope จาก AI response =====
@@ -882,7 +884,7 @@ async function recalculateWithNewSpecs() {
       net_quantity: it.net_quantity,
       source_location: it.source_location
     })), null, 2) + "\n### สเปกใหม่ที่เลือก:\n- หมวดหลังคา: \"" + document.getElementById("roofOption").value + "\" (ความชัน: " + slopeDeg + " องศา)\n- หมวดฉนวนปูเหนือฝ้า: \"" + document.getElementById("ceilingInsulationOption").value + "\"\n- หมวดฉนวนใต้หลังคา: \"" + document.getElementById("roofInsulationOption").value + "\"\n- หมวดโครงสร้างคอนกรีต CPAC: \"" + document.getElementById("concreteOption").value + "\"\n- หมวดผนัง: \"" + document.getElementById("wallOption").value + "\"\n- หมวดพื้น: \"" + document.getElementById("floorOption").value + "\"\n- หมวดฝ้าเพดาน: \"" + document.getElementById("ceilingOption").value + "\"\n- หมวดไม้ตกแต่ง: \"" + document.getElementById("woodOption").value + "\"\n### ข้อกำหนด:\n1. คงลำดับแถวและ _id เดิมทั้งหมด\n2. ใน \"order_estimate\" ให้แสดงรายการสั่งซื้อและอุปกรณ์เสริมเป็นภาษาไทย แต่ละรายการขึ้นต้นด้วย \"- \"\n3. ใช้ MATERIAL_MAPPING_TABLE จับคู่วัสดุจากแบบกับสินค้า SCG\n4. ส่งออกเฉพาะ JSON Array ที่ถูกต้อง\n";
-    const endpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=" + apiKey;
+    const endpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-helium:generateContent?key=" + apiKey;
     const response = await fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -898,7 +900,8 @@ async function recalculateWithNewSpecs() {
     });
     if (!response.ok) throw new Error("Recalculate Error");
     const data = await response.json();
-    const rawContent = data.candidates[0].content.parts[0].text;
+    const responseParts = data.candidates[0].content.parts || [];
+    const rawContent = responseParts.filter(p => !p.thought && p.text).map(p => p.text).join("") || responseParts[0].text;
     const updatedItems = cleanAndParseJSON(rawContent);
     for (let idx = 0; idx < updatedItems.length; idx++) {
       const item = updatedItems[idx];
@@ -1514,7 +1517,7 @@ function exportJSON() {
   const plan = document.getElementById("metaPlanFileName").value || "ไม่ระบุชื่อแบบ";
   const projectSnapshot = {
     exportDate: new Date().toISOString(),
-    version: "3.5-lite-enhanced",
+    version: "gemini-helium-enhanced",
     meta: {
       customerName: cust,
       projectName: prj,

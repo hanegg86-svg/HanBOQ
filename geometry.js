@@ -532,7 +532,7 @@ async function autoDetectScaleWithAI() {
   const statusElem = document.getElementById("drawStatus");
   const autoBtn = document.getElementById("btnAutoCalib");
   if (autoBtn) autoBtn.disabled = true;
-  statusElem.innerText = "🤖 Gemini 3.5 Flash Lite กำลังสแกนหาแนวกริดและเสา (Grid Lines) เพื่อตั้งสเกลอัตโนมัติ...";
+  statusElem.innerText = "🤖 Gemini Helium กำลังสแกนหาแนวกริดและเสา (Grid Lines) เพื่อตั้งสเกลอัตโนมัติ...";
   try {
     const tempCanvas = document.createElement("canvas");
     tempCanvas.width = currentDrawPageImg.width;
@@ -560,7 +560,7 @@ async function autoDetectScaleWithAI() {
   "end_point": { "x": 360, "y": 280 }
 }
 `;
-    const endpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=" + apiKey;
+    const endpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-helium:generateContent?key=" + apiKey;
     const response = await fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -588,7 +588,8 @@ async function autoDetectScaleWithAI() {
     });
     if (!response.ok) throw new Error("API Connection Error");
     const data = await response.json();
-    const rawContent = data.candidates[0].content.parts[0].text;
+    const responseParts = data.candidates[0].content.parts || [];
+    const rawContent = responseParts.filter(p => !p.thought && p.text).map(p => p.text).join("") || responseParts[0].text;
     const result = cleanAndParseJSON(rawContent);
     if (result && result.start_point && result.end_point && result.detected_meters) {
       const meters = parseFloat(result.detected_meters);
@@ -1394,7 +1395,7 @@ async function saveAndApplyInPlaceMeasurement() {
 }
 `;
   try {
-    const endpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=" + apiKey;
+    const endpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-helium:generateContent?key=" + apiKey;
     const response = await fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -1409,7 +1410,8 @@ async function saveAndApplyInPlaceMeasurement() {
     if (response.ok) {
       const data = await response.json();
       if (data.candidates && data.candidates[0] && data.candidates[0].content) {
-        const rawContent = data.candidates[0].content.parts[0].text;
+        const responseParts = data.candidates[0].content.parts || [];
+        const rawContent = responseParts.filter(p => !p.thought && p.text).map(p => p.text).join("") || responseParts[0].text;
         const result = cleanAndParseJSON(rawContent);
         if (result.order_estimate) finalOrderEstimate = result.order_estimate;
         if (result.calculation_note) finalCalcNote = result.calculation_note;
